@@ -1,0 +1,155 @@
+TFTransformerNet 기반 음성 잡음 제거 단계적 학습 및 성능 평가
+1. 실험 기본 정보
+•	실험자: 박정윤
+•	실험 ID: SS2-TFTRANSFORMER-03
+•	실험 날짜: 2026년 11월 29일~30일
+•	실험 이름: TFTransformerNet 단계별 미세조정(v2→v3) 및 다중 손실 가중치 적용 성능 평가
+•	기반 모델: Shared Baseline MaskCNN
+•	Baseline 기준 성능: PESQ-WB 1.7537, SNR 13.6130 dB (팀 공통 기준)
+•	최종 선정 모델: TFTransformerNet_v3
+이번 실험은 팀 공통 Baseline(MaskCNN) 및 초기 확장 시도(ContextAwareMaskNet), DCCRN 계열 실험을 거친 뒤, 시간-주파수 트랜스포머 기반 잡음 제거 모델(TFTransformerNet)을 단계적으로 미세조정하여 Validation 데이터 기준 성능을 고도화하는 것을 목적으로 한다. TFTransformerNet 기반 모델과 DCCRN 계열 모델의 학습 및 미세조정을 직접 수행하고, Validation 164쌍을 기준으로 PESQ-WB와 SNR을 평가하였다.
+
+
+2. 실험 목적 및 가설
+2.1 실험 목적
+팀 공통 Baseline인 MaskCNN보다 높은 음성 잡음 제거 성능을 확보하고, 다중 해상도 스펙트로그램 손실(Multi-STFT Mag)과 SI-SDR 손실의 가중치 조절을 통해 PESQ-WB와 SNR을 함께 끌어올리는 것을 목표로 하였다.
+
+주요 성능 지표는 PESQ-WB, 보조 지표는 SNR로 설정하였다. 동일한 Validation 데이터 164쌍에서 모델 및 버전별 출력을 평가하여 최종 후보(TFTransformerNet_v3)의 성능을 확인하였다.
+
+
+2.2 실험 가설
+시간-주파수 표현과 트랜스포머 구조를 결합한 모델에 다중 해상도 STFT 크기 손실(Multi-STFT Mag)의 비중을 높게 적용하면, 음성 스펙트럼 디테일과 잡음 억제 균형이 개선되어 기존 Baseline 및 DCCRN 계열 대비 높은 PESQ-WB와 SNR을 달성할 수 있을 것으로 예상하였다.
+
+또한 미세조정 에포크와 손실 가중치 조합에 따라 Validation 지표의 변화 양상이 달라질 것이라고 가정하였다.
+
+
+3. 변경 사항 및 실험 방법
+3.1 Baseline 대비 변경 사항
+항목	팀 Baseline	본 실험(TFTransformerNet_v3)
+모델 구조	MaskCNN	TFTransformerNet (d_model=256, nhead=4, num_layers=3)
+입력 특징	STFT (n_fft=512, hop_length=128)	STFT (n_fft=512, hop_length=128, d_model=256, nhead=4, num_layers=3)
+Loss Function	공통 기준 손실	0.1 * SI-SDR + 0.9 * Multi-STFT Mag (n_fft (256, 512, 1024))
+FFT / Hop	512 / 128	n_fft=512, hop_length=128
+Optimizer	공통 기준 설정	AdamW (lr=8e-5)
+Learning Rate	공통 기준 설정	8e-5 (CosineAnnealingLR)
+Epochs	공통 기준 설정	v2 가중치 기반 +6 에포크 미세조정
+기타	공통 베이스라인	단계별 파인튜닝(v1 → v2 → v3) 및 지표 비교
+기존 공통 Baseline 구조와 별도로, 본 실험에서는 ContextAwareMaskNet, DCCRN 계열(1차~v5), 그리고 TFTransformerNet 계열(v1~v3)을 순차적으로 구성하고 학습·미세조정하며 성능을 비교하였다.
+
+
+3.2 비교 모델 및 실험 계열
+•	Shared Baseline (MaskCNN): 팀 공통 베이스라인 모델
+•	ContextAwareMaskNet: min_mask=0.15, blend_alpha=0.8 설정으로 시도한 초기 모델
+•	DCCRN 계열: 1차(15 에포크)부터 v2(22 에포크), v3(+10 에포크 미세조정), v4(+12 에포크 미세조정), v5(+10 에포크 미세조정)까지 에포크 확장 및 미세조정을 진행한 계열
+•	TFTransformerNet 계열:
+o	TFTransformerNet (v1): 18 에포크 학습, 0.2*SI-SDR + 0.8*STFT Mag
+o	TFTransformerNet_v2: tf_transformer_jy.pt 기반 +12 에포크 학습, 0.15*SI-SDR + 0.85*Multi-STFT Mag
+o	TFTransformerNet_v3: tf_transformer_jy_v2.pt 기반 +6 에포크 미세조정, lr=8e-5, 0.1*SI-SDR + 0.9*Multi-STFT Mag
+3.3 평가 방법
+각 모델 및 버전의 출력 음성을 Validation 데이터 164쌍 기준으로 평가하여 파일별 PESQ-WB와 SNR을 계산하고 전체 평균을 산출하였다.
+
+Clean 기준 신호는 성능 지표 산출에만 사용하였다.
+
+
+4. 실험 환경
+항목	설정
+실행 환경	Google Colab
+프레임워크	PyTorch
+주요 라이브러리	numpy, scipy, pandas, matplotlib, librosa, soundfile, torch, pesq, tqdm
+모델 구조 파라미터	n_fft=512, hop_length=128, d_model=256, nhead=4, num_layers=3
+Multi-STFT 설정	n_fft (256, 512, 1024)
+학습 및 미세조정 설정	EPOCHS=6 (v3 기준), lr=8e-5, CosineAnnealingLR
+손실 가중치(v3)	0.1 * si_sdr_loss + 0.9 * multi_stft_mag_loss
+체크포인트 저장 경로	Google Drive /content/drive/MyDrive/noise_reduction_exp_jy
+검증 데이터	Validation 164쌍 (16kHz)
+환경 구성 및 관리 중 발생한 문제
+Colab 세션과 Google Drive(/content/drive/MyDrive/noise_reduction_exp_jy)를 연동하여 체크포인트(.pt)와 평가 결과(.csv)를 관리하는 과정에서 파일 경로 및 저장소 업로드 경로를 정리할 필요가 있었다.
+
+학습 가중치(.pt)는 용량을 고려해 Google Drive에 보관하고, 저장소에는 코드(.py), 검증 결과 CSV, 실험 기록 문서를 정리하여 반영하였다.
+
+
+
+5. 학습 설정
+최종 제출 후보인 TFTransformerNet_v3는 이전 단계 가중치(tf_transformer_jy_v2.pt)를 불러온 뒤 EPOCHS=6, lr=8e-5(CosineAnnealingLR)로 추가 미세조정을 수행하였다.
+
+손실 함수는 0.1 * si_sdr_loss + 0.9 * multi_stft_mag_loss를 적용하여 다중 해상도 크기 스펙트럼 손실 비중을 높게 유지하였다.
+
+
+6. 실험 결과
+6.1 Validation 성능 비교
+모델 / 실험 단계	세부 설정 및 학습 흐름	평균 PESQ-WB	평균 SNR (dB)	비고
+공유 Baseline (MaskCNN)	공통 베이스라인 모델	1.7537	13.6130	기준점
+초기 ContextAwareMaskNet	min_mask=0.15, blend_alpha=0.8	1.4882	10.4960	초기 시도
+DCCRN 1차	15 에포크	1.8695	-5.8846	DCCRN 시작
+DCCRN_v2	22 에포크	1.8836	-5.8729	에포크 확장
+DCCRN_v3	+10 에포크 미세조정	1.9055	-5.8664	미세조정
+DCCRN_v4	+12 에포크 미세조정	1.9186	-5.8615	DCCRN 계열 최고 PESQ
+DCCRN_v5	+10 에포크 미세조정	1.9180	-5.8600	DCCRN 마무리 비교
+TFTransformerNet	18 에포크, 0.2*SI-SDR + 0.8*STFT Mag	2.0100	15.1980	2.0 돌파
+TFTransformerNet_v2	tf_transformer_jy.pt 기반 +12 에포크, 0.15*SI-SDR + 0.85*Multi-STFT Mag	2.0814	15.4471	Multi-STFT 적용
+TFTransformerNet_v3	tf_transformer_jy_v2.pt 기반 +6 에포크, lr=8e-5, 0.1*SI-SDR + 0.9*Multi-STFT Mag	2.0966	15.5123	전체 최고 기록
+6.2 Baseline 대비 개선
+최종 선정된 TFTransformerNet_v3는 팀 공통 Baseline(MaskCNN) 대비 다음과 같은 변화를 기록하였다.
+
+
+•	PESQ-WB: 1.7537 → 2.0966 (+0.3429)
+•	SNR: 13.6130 dB → 15.5123 dB (+1.8993 dB)
+또한 TFTransformerNet 1차(2.0100 / 15.1980 dB) 대비 v2(2.0814 / 15.4471 dB)를 거쳐 v3(2.0966 / 15.5123 dB)로 단계적 개선을 확인하였다.
+
+
+7. 결과 분석
+7.1 성능 변화 및 가설 검증
+TFTransformerNet 계열은 첫 번째 실험(2.0100 / SNR 15.1980 dB)에서 PESQ-WB 2.0과 SNR 15 dB 이상을 달성하였고, Multi-STFT Mag 비중을 0.85(v2, 2.0814 / SNR 15.4471 dB)에서 0.9(v3, 2.0966 / SNR 15.5123 dB)로 상향하면서 두 지표 모두 상승하였다.
+
+따라서 Multi-STFT 크기 손실 가중치 강화와 단계적 미세조정이 음성 품질 개선에 유효하다는 가설이 Validation 164쌍 기준에서 지지되었다.
+
+
+7.2 미채택·비교 실험 A: DCCRN 계열
+DCCRN 계열은 1차(1.8695)부터 v2(1.8836), v3(1.9055), v4(1.9186)까지 PESQ-WB가 꾸준히 상승했고 v5(1.9180)에서도 비슷한 수준을 유지하였다.
+
+그러나 SNR이 음수(-5.8846 dB ~ -5.8600 dB)로 집계되었고, PESQ-WB 역시 TFTransformerNet 계열(2.0100~2.0966)에 못 미쳐 최종 모델로는 TFTransformerNet_v3를 선택하였다.
+
+
+7.3 미채택·비교 실험 B: 초기 ContextAwareMaskNet 및 TFTransformerNet v1/v2
+초기 ContextAwareMaskNet(min_mask=0.15, blend_alpha=0.8)은 PESQ-WB 1.4882, SNR 10.4960 dB로 기준선보다 낮아 이후 구조 전환의 근거가 되었다.
+
+TFTransformerNet(2.0100 / SNR 15.1980 dB)과 TFTransformerNet_v2(2.0814 / SNR 15.4471 dB)는 모두 유의미한 성능을 냈으나, 최종 v3(2.0966 / SNR 15.5123 dB)가 두 지표 모두 가장 높아 최종 후보로 선정하였다.
+
+
+7.4 음성 품질 분석과 한계
+Validation 164쌍 기준 PESQ-WB와 SNR의 상승을 통해 객관적 성능 개선을 확인하였다.
+
+다만 환경 소음 유형별 세부 청감 분석과 실제 테스트셋 결과는 별도 검증이 필요하며, 6 에포크 추가 미세조정 이후 더 긴 학습이나 하이퍼파라미터 추가 탐색 여지는 남아 있다.
+
+
+8. 실험 산출물
+8.1 코드 및 결과 파일
+•	실험 코드: TFTransformerNet_v3 학습·평가 .py 스크립트(및 이전 실험 코드)
+•	체크포인트 가중치: Google Drive /content/drive/MyDrive/noise_reduction_exp_jy 내 .pt 파일(tf_transformer_jy.pt, tf_transformer_jy_v2.pt, tf_transformer_jy_v3.pt 등)
+•	평가 결과 CSV: validation_tf_transformer_v3_results.csv 및 비교용 DCCRN / TFTransformerNet 평가 CSV
+•	실험 기록 문서: 본 보고서(.md)
+8.2 실행 방법
+Google Drive의 데이터 및 체크포인트 경로를 연결한 뒤, 저장된 .py 스크립트를 실행하여 TFTransformerNet_v3 미세조정 및 Validation 164쌍 평가를 수행한다.
+
+평가 완료 후 산출된 PESQ-WB 및 SNR 결과 CSV를 확인한다.
+
+
+8.3 재현성 검증
+동일한 SEED = 42와 Validation 164쌍 평가 파이프라인을 적용하여 TFTransformerNet_v2 기반 6 에포크 미세조정 결과(PESQ-WB 2.0966, SNR 15.5123 dB)를 확인하였다.
+
+입력·출력 오디오 길이 및 샘플링 레이트 일관성을 기준으로 평가를 진행하였다.
+
+
+8.4 외부 모델 출처
+•	PyTorch 및 오디오/신호 처리 라이브러리(torch, librosa, soundfile, pesq, numpy, scipy, pandas, matplotlib, tqdm)
+•	과제 제공 데이터셋 및 공통 평가 기준
+9. 최종 결론
+•	최종 채택: TFTransformerNet_v3 (tf_transformer_jy_v2.pt 기반 +6 에포크 미세조정, lr=8e-5, 0.1 * SI-SDR + 0.9 * Multi-STFT Mag)
+•	Validation 평균 PESQ-WB: 2.0966
+•	Validation 평균 SNR: 15.5123 dB
+•	비교·미채택 모델: Shared Baseline (MaskCNN), ContextAwareMaskNet, DCCRN 계열(1차~v5), TFTransformerNet (v1, v2)
+•	선정 근거: Validation 164쌍 기준 PESQ-WB와 SNR 모두 가장 높은 성능 기록
+이번 실험을 통해 DCCRN 계열과 TFTransformerNet 계열의 단계적 실험 결과를 비교하고 최종 후보 TFTransformerNet_v3를 확정하였다.
+
+
+
