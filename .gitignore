@@ -51,3 +51,9 @@ results/baseline/*
 results/baseline/evaluation/*
 !results/baseline/evaluation/evaluation.csv
 !results/baseline/evaluation/summary.json
+
+# MossFormerGAN submission checkpoint
+!checkpoints/
+!checkpoints/MossFormerGAN_SE_16K/
+!checkpoints/MossFormerGAN_SE_16K/*.pt
+!checkpoints/MossFormerGAN_SE_16K/last_best_checkpoint
