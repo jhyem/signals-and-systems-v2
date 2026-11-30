@@ -25,12 +25,6 @@
 | Batch Size | 16 |
 | 초기 Learning Rate | 0.001 |
 
-### Baseline Validation 결과
-
-| 평가 지표 | 결과 |
-|---|---:|
-| PESQ-WB | 1.6922 |
-| SNR | 13.0604 dB |
 
 Baseline 모델은 모든 실험의 공통 비교 기준으로 사용합니다.
 
