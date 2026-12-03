@@ -1,0 +1,2 @@
+﻿model,steps,full_val_pesq_wb,full_val_snr_db,valid_pesq_count,total_val_count
+CMGAN_20min,1424,2.2777,15.35,164,164
