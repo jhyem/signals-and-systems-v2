@@ -57,3 +57,7 @@ results/baseline/evaluation/*
 !checkpoints/MossFormerGAN_SE_16K/
 !checkpoints/MossFormerGAN_SE_16K/*.pt
 !checkpoints/MossFormerGAN_SE_16K/last_best_checkpoint
+
+# TF-Locoformer model checkpoint
+!experiments/tflocoformer_candidate_v1/checkpoints/valid.loss.ave_5best.pth
+

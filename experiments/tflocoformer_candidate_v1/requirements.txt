@@ -1,0 +1,6 @@
+torch>=2.1
+numpy
+soundfile
+PyYAML
+packaging
+rotary-embedding-torch==0.6.1
