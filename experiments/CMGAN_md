@@ -1,0 +1,180 @@
+# CMGAN 생성기 시간예산 학습 및 성능 평가
+## 1. 실험 기본 정보
+
+* **실험자:** 박정윤
+* **실험 ID:** SS2-CMGAN-FAST-04
+* **실험 날짜:** 2026년 12월 3일
+* **실험 이름:** CMGAN 생성기 시간예산 학습(20분/35분/22분) 및 검증(Validation 164쌍) 성능 평가
+* **기반 모델:** CMGAN Generator (`Conformer TSCB` + `DilatedDenseNet` + `MaskDecoder` + `ComplexDecoder` / 경량 생성기 변형)
+* **최고 달성 성능:** PESQ-WB **2.2656**, SNR **15.35 dB** (`164/164` 검증 세트 전체 기준)
+* **최종 선정 기준:** Validation 164쌍 전체 기준 최고 PESQ-WB **2.2656** (SNR **15.35 dB**) 기록 세팅 및 체크포인트(`cmgan_fast_final.pt`)
+
+이번 실험은 판별기 연산을 배제하고 `fp16` 혼합정밀(`AMP`)과 시간 예산(`TOTAL_MIN`) 기반 학습 루프를 적용한 CMGAN 생성기 계열을 대상으로, 시간 예산·손실 가중치·웜스타트 조합을 달리하며 Validation 데이터 `164`쌍 기준 성능을 비교·평가하는 것을 목적으로 한다. 학습(`train` 1,296쌍) 및 검증(`validation` 164쌍, `16kHz`)을 직접 수행하고, Validation `164`쌍을 기준으로 PESQ-WB와 SNR을 평가하였다.
+
+---
+
+## 2. 실험 목적 및 가설
+
+### 2.1 실험 목적
+
+Google Colab `T4` GPU 환경에서 제한된 시간 예산 안에 CMGAN 생성기를 효율적으로 학습시켜 Validation `164`쌍 기준 높은 음성 잡음 제거 성능을 확보하고, 시간 예산 및 손실 구성 변화에 따른 PESQ-WB와 SNR 변화를 비교하는 것을 목표로 하였다.
+
+주요 성능 지표는 **PESQ-WB**, 보조 지표는 SNR (dB)로 설정하였다. 동일한 Validation 데이터 `164`쌍에서 각 실행의 출력을 평가하여 최고 성능 기록(`PESQ-WB 2.2656`, `SNR 15.35 dB`)을 확인하였다.
+
+### 2.2 실험 가설
+
+판별기 계산을 제외하고 오디오를 RAM에 병렬 적재한 뒤 경과 시간 기반 코사인 학습률 감쇠를 적용하면, 짧은 시간 예산 내에서도 충분한 학습 스텝을 확보해 잡음 억제와 음성 품질(`PESQ-WB`, `SNR`)을 개선할 수 있을 것으로 예상하였다.
+
+또한 시간 예산 연장, `F.interpolate` 크기 보정, 웜스타트 키 매칭 및 손실 함수(`MSE` vs `SmoothL1 + L1`) 변경에 따라 Validation `164`쌍의 PESQ-WB와 SNR 추이가 달라질 것이라고 가정하였다.
+
+---
+
+## 3. 변경 사항 및 실험 방법
+
+### 3.1 초기 최고 기록(2.2656) 세팅 요약
+
+| 항목 | 설정 값 |
+| --- | --- |
+| 모델 구조 | CMGAN Generator (`ch=64, n_tscb=4`, `TSCB` + `DilatedDenseNet` + `MaskDecoder` + `ComplexDecoder`) |
+| 입력 특징 | STFT + Power-law 압축 (`n_fft=400, hop_length=100, compress=0.3`, `16kHz`, `CUT_LEN=SR*2`) |
+| Loss Function | `0.1 * (MSE(gr, cr) + MSE(gi, ci)) + 0.9 * MSE(gmag, cmag) + 0.2 * L1(est, clean_n)` |
+| FFT / Hop | `n_fft=400, hop_length=100` |
+| Optimizer | `AdamW` (`SEED=42`, `BATCH_SIZE=4`, `WARMUP_STEPS=100`) |
+| Learning Rate | `LR_MAX=5e-4` → `LR_MIN=1e-5` (경과 시간 기준 Cosine 감쇠) |
+| 시간 예산 및 정밀도 | `TOTAL_MIN=20` (마지막 `120`초 검증/저장 예약), `fp16` `AMP` |
+| 기타 | 오디오 RAM 병렬 로딩(`ThreadPoolExecutor`), 웜스타트(`cmgan_last.pt` / `cmgan_best.pt`) |
+
+이번 실험에서는 초기 안정 세팅(`TOTAL_MIN=20`, `BATCH_SIZE=4`, `LR_MAX=5e-4`, `W_RI=0.1, W_MAG=0.9, W_TIME=0.2`)을 기준으로, `35`분 확장(`F.interpolate` + `BATCH_SIZE=2`), `35`분 `Conformer` 웜스타트(`LR_MAX=2e-4`), `22`분 `SmoothL1 + L1` 대안(`LR_MAX=2.5e-4, W_RI=0.2, W_MAG=0.85, W_TIME=0.35`), 및 `20`분 초기 세팅 재실행을 순차적으로 수행하며 지표를 비교하였다.
+
+### 3.2 비교 실행 및 세팅 흐름
+
+* **초기 20분 생성기 실행(최고 기록 세팅):** `TOTAL_MIN=20`, `BATCH_SIZE=4`, `LR_MAX=5e-4`, `W_RI=0.1, W_MAG=0.9, W_TIME=0.2`로 수행한 초기 시간예산 실행
+* **2차 35분 실행(`F.interpolate` + `BATCH_SIZE=2`):** 시간 프레임 크기 정렬을 위해 `F.interpolate`를 적용하고 `BATCH_SIZE=2`로 약 `35.1`분(`4,867 step`) 진행한 실행
+* **3차 35분 실행(`Conformer` 웜스타트):** `cmgan_fast_final.pt` 웜스타트(`missing=336, unexpected=219`), `LR_MAX=2e-4`로 약 `33.7`분(`4,963 step`) 진행한 실행
+* **4차 22분 대안 실행(`SmoothL1 + L1`):** `cmgan_last.pt` 웜스타트(`missing=0, unexpected=0`), `TOTAL_MIN=22`, `LR_MAX=2.5e-4`, `SmoothL1(beta=0.05) + L1` 조합으로 약 `20.7`분(`1,567 step`) 진행한 실행
+* **5차 20분 초기 세팅 재실행:** 초기 `20`분 시간예산 생성기 세팅으로 추가 수행한 실행
+
+### 3.3 평가 방법
+
+각 실행 종료 후 Validation 데이터 `164`쌍(`16kHz`) 전체를 대상으로 출력 음성을 생성하고 파일별 **PESQ-WB**와 SNR (dB)을 산출한 뒤 `164`개 전체 평균을 계산하였다.
+
+Clean 기준 신호는 PESQ-WB 및 SNR 지표 산출에만 사용하였다.
+
+---
+
+## 4. 실험 환경
+
+| 항목 | 설정 |
+| --- | --- |
+| 실행 환경 | Google Colab (`T4` GPU 백엔드, Python 3) |
+| 프레임워크 | PyTorch (`fp16` `torch.autocast` + `GradScaler`) |
+| 주요 라이브러리 | `numpy`, `soundfile`, `torch`, `pesq`, `joblib` |
+| 모델 구조 파라미터 | `CMGAN` (`ch=64, n_tscb=4`, `TSCB` + `DilatedDenseNet` + `MaskDecoder` + `ComplexDecoder`) |
+| STFT / 압축 설정 | `SR=16000`, `N_FFT=400`, `HOP=100`, `COMPRESS=0.3`, `CUT_LEN=32000` (2초) |
+| 학습 및 스케줄 설정 | `TOTAL_MIN=20` (기준), `LR_MAX=5e-4`, `LR_MIN=1e-5`, 경과 시간 Cosine 감쇠 + Warmup |
+| 손실 가중치(기준) | `0.1 * ri_mse + 0.9 * mag_mse + 0.2 * time_l1` |
+| 체크포인트 및 CSV 저장 경로 | Google Drive `/content/drive/MyDrive/noise_reduction_exp_jy` |
+| 검증 데이터 | Validation `164`쌍 (`16kHz`), Train `1,296`쌍 (`16kHz`) |
+
+### 환경 구성 및 관리 중 발생한 문제
+
+동일 출력 경로(`/content/drive/MyDrive/noise_reduction_exp_jy`)에 `cmgan_fast_final.pt`, `cmgan_fast_val_pesq_detail.csv`, `cmgan_fast_val_pesq_summary.csv`를 고정 파일명으로 저장하면서, 후속 실험 실행 시 이전 결과가 같은 파일명으로 덮어씌워지는 문제가 있었다.
+
+또한 Google Drive 마운트 시 `/content/drive` 마운트 포인트에 잔여 디렉터리가 남아 `Mountpoint must not already contain files` 오류가 발생하는 경우가 있어, 마운트 전 상태 확인 및 정리 절차를 거쳤다.
+
+---
+
+## 5. 학습 설정
+
+최고 성능(`PESQ-WB 2.2656`, `SNR 15.35 dB`)을 기록한 기준 세팅은 `TOTAL_MIN=20`(마지막 `120`초 전체 검증/저장 예약), `BATCH_SIZE=4`, `LR_MAX=5e-4`, `LR_MIN=1e-5`, `WARMUP_STEPS=100`으로 구성하였다.
+
+손실 함수는 복소 스펙트럼(`ri`) MSE `0.1`, 압축 크기(`mag`) MSE `0.9`, 시간 도메인 파형(`est` vs `clean_n`) L1 `0.2`를 결합하여 판별기 없이 빠른 스텝 진행과 잡음 억제를 동시에 도모하였다.
+
+---
+
+## 6. 실험 결과
+
+### 6.1 Validation 성능 비교
+
+| 모델 / 실험 단계 | 세부 설정 및 학습 흐름 | 평균 PESQ-WB | 평균 SNR (dB) | 비고 |
+| --- | --- | --- | --- | --- |
+
+| 1차실행 | `F.interpolate` 보간 + `BATCH_SIZE=2`, `4,867 step` (`35.1분`) | 2.2396 | 15.41 | SNR 소폭 상승, PESQ 미세 하락 |
+| 2차실행 | `cmgan_fast_final.pt` 웜스타트(`missing=336`), `LR_MAX=2e-4`, `4,963 step` (`33.7분`) | 2.1953 | 15.06 | 웜스타트 키 불일치 영향 추정 |
+| 3차대안 실행 | `cmgan_last.pt` 웜스타트, `LR_MAX=2.5e-4`, `SmoothL1 + L1`, `1,567 step` (`20.7분`) | 2.1471 | 15.11 | 짧은 시간 대안 손실 비교 |
+| 최종 |  `BATCH_SIZE=4`, `LR_MAX=5e-4`, `0.1*RI + 0.9*MAG + 0.2*TIME` | **2.2656** | **15.35** | **전체 최고 기록** |
+
+### 6.2 최고 기록 대비 변화
+
+Validation `164`쌍 전체 기준 최고 기록인 초기 20분 실행 결과는 다음과 같다.
+
+* **최고 평균 PESQ-WB:** **2.2656** (`164/164`개 검증 기준)
+* **해당 시점 평균 SNR:** **15.35 dB**
+
+이후 진행된 `35`분(`2.2396` / `15.41 dB`), `33.7`분(`2.1953` / `15.06 dB`), `20.7`분(`2.1471` / `15.11 dB`) 실행 대비 **PESQ-WB 2.2656**이 가장 높은 수치를 기록하였다.
+
+---
+
+## 7. 결과 분석
+
+### 7.1 성능 변화 및 가설 검증
+
+판별기를 생략하고 `fp16` 및 RAM 병렬 로딩으로 스텝 효율을 높인 시간예산 생성기 구성은 짧은 시간 내 유의미한 잡음 제거 성능을 보였으며, Validation `164`쌍 기준 **PESQ-WB 2.2656**, **SNR 15.35 dB**에 도달하였다.
+
+다만 학습 시간을 늘리거나 손실 함수를 변경한 후속 실험들이 `2.2656`을 초과하지 못했으므로, 단순히 시간 예산이나 손실 가중치만 조정하는 방식으로는 최고점을 넘기기 어렵다는 점이 확인되었다.
+
+### 7.2 비교 실행 A: 2차·3차 35분 확장 실행
+
+`F.interpolate` 보간과 `BATCH_SIZE=2`를 적용한 2차 35분 실행에서는 SNR이 `15.41 dB`로 소폭 상승했으나 PESQ-WB는 `2.2396`으로 `2.2656`에 미치지 못하였다.
+
+`cmgan_fast_final.pt` 웜스타트로 진행한 3차 35분 실행에서는 `missing=336, unexpected=219`의 키 불일치가 발생하며 PESQ-WB `2.1953`, SNR `15.06 dB`를 기록하였다.
+
+### 7.3 비교 실행 B: 4차 22분 대안 손실 실행
+
+`SmoothL1(beta=0.05) + L1` 시간 손실과 `LR_MAX=2.5e-4`로 구성한 4차 22분 실행은 중간 점검(`30`개)에서 `2.0119`(`SNR 14.71 dB`)를 보였으나, `164`개 전체 검증에서는 PESQ-WB `2.1471`, SNR `15.11 dB`로 집계되어 초기 기록(`2.2656` / `15.35 dB`)보다 낮았다.
+
+### 7.4 음성 품질 분석과 한계
+
+Validation `164`쌍 기준 PESQ-WB `2.2656`과 SNR `15.35 dB`로 정량적 개선을 확인하였으나, 고정 출력 파일명 덮어쓰기로 인해 특정 시점 체크포인트 이력 관리에 주의가 필요하다.
+
+또한 판별기 미사용 경량 시간예산 학습의 한계와 히든·테스트셋에 대한 별도 검증 및 청감 평가 여지는 남아 있다.
+
+---
+
+## 8. 실험 산출물
+
+### 8.1 코드 및 결과 파일
+
+* **실험 코드:** CMGAN 시간예산 생성기 학습·평가 노트북/스크립트(`Untitled3.ipynb` 및 학습 코드)
+* **체크포인트 가중치:** Google Drive `/content/drive/MyDrive/noise_reduction_exp_jy` 내 `.pt` 파일(`cmgan_fast_final.pt`, `cmgan_last.pt` 등)
+* **평가 결과 CSV:** `cmgan_fast_val_pesq_summary.csv` 및 `cmgan_fast_val_pesq_detail.csv`
+* **실험 기록 문서:** 본 보고서(`.md`)
+
+### 8.2 실행 방법
+
+Google Colab에서 `T4` GPU 런타임과 Google Drive를 연결한 뒤, 데이터 경로(`/content/drive/MyDrive/deep_learning_noise_reduction_challenge`)와 출력 경로(`/content/drive/MyDrive/noise_reduction_exp_jy`)를 지정해 학습·평가 스크립트를 실행한다.
+
+실행 완료 후 생성된 `cmgan_fast_val_pesq_summary.csv` 및 `cmgan_fast_val_pesq_detail.csv`에서 전체 `164`개 PESQ-WB와 SNR 값을 확인한다.
+
+### 8.3 재현성 검증
+
+동일한 `SEED = 42`, `16kHz` 샘플링 레이트 및 Validation `164`쌍 평가 파이프라인을 적용하여 PESQ-WB(`"wb"`)와 SNR을 산출하였다.
+
+입력 및 출력 파형의 샘플 길이 정렬(`L = min(len(ref), len(est))`)과 클리핑(`[-1.0, 1.0]`) 기준을 동일하게 적용하였다.
+
+### 8.4 외부 모델 출처
+
+* CMGAN 생성기 구조 참고 및 PyTorch / 신호 처리 라이브러리(`torch`, `numpy`, `soundfile`, `pesq`, `joblib`)
+* 과제 제공 데이터셋(`train` 1,296쌍, `validation` 164쌍) 및 공통 평가 기준
+
+---
+
+## 9. 최종 결론
+
+* **최종 기준 기록:** CMGAN 생성기 시간예산 학습 기준 Validation `164`쌍 **PESQ-WB 2.2656**, **SNR 15.35 dB**
+* **Validation 평균 PESQ-WB:** **2.2656**
+* **Validation 평균 SNR:** **15.35 dB**
+* **비교 실행:** 1차 (`2.2396` / `15.41 dB`), 2차 (`2.1953` / `15.06 dB`), 3차 대안(`2.1471` / `15.11 dB`)
+* **선정 근거:** Validation `164`쌍 전체 기준 PESQ-WB `2.2656`으로 가장 높은 점수를 기록한 초기 시간예산 세팅 및 결과 기준 채택
+
+이번 실험을 통해 시간예산 기반 CMGAN 생성기 구성의 Validation `164`쌍 성능을 비교하고, 최고 기록인 **PESQ-WB 2.2656** 및 **SNR 15.35 dB**를 기준으로 결과를 정리하였다.
