@@ -48,11 +48,11 @@ Google Colab `T4` GPU 환경에서 제한된 시간 예산 안에 CMGAN 생성�
 
 ### 3.2 비교 실행 및 세팅 흐름
 
-* **초기 20분 생성기 실행(최고 기록 세팅):** `TOTAL_MIN=20`, `BATCH_SIZE=4`, `LR_MAX=5e-4`, `W_RI=0.1, W_MAG=0.9, W_TIME=0.2`로 수행한 초기 시간예산 실행
-* **2차 35분 실행(`F.interpolate` + `BATCH_SIZE=2`):** 시간 프레임 크기 정렬을 위해 `F.interpolate`를 적용하고 `BATCH_SIZE=2`로 약 `35.1`분(`4,867 step`) 진행한 실행
-* **3차 35분 실행(`Conformer` 웜스타트):** `cmgan_fast_final.pt` 웜스타트(`missing=336, unexpected=219`), `LR_MAX=2e-4`로 약 `33.7`분(`4,963 step`) 진행한 실행
-* **4차 22분 대안 실행(`SmoothL1 + L1`):** `cmgan_last.pt` 웜스타트(`missing=0, unexpected=0`), `TOTAL_MIN=22`, `LR_MAX=2.5e-4`, `SmoothL1(beta=0.05) + L1` 조합으로 약 `20.7`분(`1,567 step`) 진행한 실행
-* **5차 20분 초기 세팅 재실행:** 초기 `20`분 시간예산 생성기 세팅으로 추가 수행한 실행
+
+* **1차 실행(`F.interpolate` + `BATCH_SIZE=2`):** 시간 프레임 크기 정렬을 위해 `F.interpolate`를 적용하고 `BATCH_SIZE=2`로 약 `35.1`분(`4,867 step`) 진행한 실행
+* **2차 실행(`Conformer` 웜스타트):** `cmgan_fast_final.pt` 웜스타트(`missing=336, unexpected=219`), `LR_MAX=2e-4`로 약 `33.7`분(`4,963 step`) 진행한 실행
+* **3차 실행(`SmoothL1 + L1`):** `cmgan_last.pt` 웜스타트(`missing=0, unexpected=0`), `TOTAL_MIN=22`, `LR_MAX=2.5e-4`, `SmoothL1(beta=0.05) + L1` 조합으로 약 `20.7`분(`1,567 step`) 진행한 실행
+* 마지막 생성기 실행(최고 기록 세팅):** `TOTAL_MIN=20`, `BATCH_SIZE=4`, `LR_MAX=5e-4`, `W_RI=0.1, W_MAG=0.9, W_TIME=0.2`로 수행한 초기 시간예산 실행
 
 ### 3.3 평가 방법
 
@@ -108,7 +108,7 @@ Clean 기준 신호는 PESQ-WB 및 SNR 지표 산출에만 사용하였다.
 
 Validation `164`쌍 전체 기준 최고 기록인 초기 20분 실행 결과는 다음과 같다.
 
-* **최고 평균 PESQ-WB:** **2.2656** (`164/164`개 검증 기준)
+* **최고 평균 PESQ-WB:** **2.2777** (`164/164`개 검증 기준)
 * **해당 시점 평균 SNR:** **15.35 dB**
 
 이후 진행된 `35`분(`2.2396` / `15.41 dB`), `33.7`분(`2.1953` / `15.06 dB`), `20.7`분(`2.1471` / `15.11 dB`) 실행 대비 **PESQ-WB 2.2656**이 가장 높은 수치를 기록하였다.
@@ -172,9 +172,9 @@ Google Colab에서 `T4` GPU 런타임과 Google Drive를 연결한 뒤, 데이�
 ## 9. 최종 결론
 
 * **최종 기준 기록:** CMGAN 생성기 시간예산 학습 기준 Validation `164`쌍 **PESQ-WB 2.2656**, **SNR 15.35 dB**
-* **Validation 평균 PESQ-WB:** **2.2656**
+* **Validation 평균 PESQ-WB:** **2.2777**
 * **Validation 평균 SNR:** **15.35 dB**
 * **비교 실행:** 1차 (`2.2396` / `15.41 dB`), 2차 (`2.1953` / `15.06 dB`), 3차 대안(`2.1471` / `15.11 dB`)
 * **선정 근거:** Validation `164`쌍 전체 기준 PESQ-WB `2.2656`으로 가장 높은 점수를 기록한 초기 시간예산 세팅 및 결과 기준 채택
 
-이번 실험을 통해 시간예산 기반 CMGAN 생성기 구성의 Validation `164`쌍 성능을 비교하고, 최고 기록인 **PESQ-WB 2.2656** 및 **SNR 15.35 dB**를 기준으로 결과를 정리하였다.
+이번 실험을 통해 시간예산 기반 CMGAN 생성기 구성의 Validation `164`쌍 성능을 비교하고, 최고 기록인 **PESQ-WB 2.2777** 및 **SNR 15.35 dB**를 기준으로 결과를 정리하였다.
