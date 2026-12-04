@@ -1,0 +1,2 @@
+﻿model,steps,full_val_pesq_wb,full_val_snr_db,valid_pesq_count,total_val_count
+CMGAN_40m_best_step1281,1537,2.3056,15.7243,164,164
