@@ -1,10 +1,7 @@
-numpy==1.26.4
-scipy
-pandas
-matplotlib
-librosa
+
+torch>=2.1
+numpy
 soundfile
-torch
-pesq
-tqdm
-clearvoice==0.1.2
+PyYAML
+packaging
+rotary-embedding-torch==0.6.1
