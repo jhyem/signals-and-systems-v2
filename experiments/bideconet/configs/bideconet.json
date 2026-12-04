@@ -1,0 +1,26 @@
+{
+  "experiment_name": "bideconet",
+  "seed": 42,
+  "sample_rate": 16000,
+  "audio_length_samples": 48000,
+  "n_fft": 400,
+  "hop_length": 100,
+  "window": "hann",
+  "model": {
+    "type": "BiDecoNet",
+    "initial_channels": 64,
+    "tf_at_blocks": 4,
+    "dilation_rates": [1, 2, 4, 8]
+  },
+  "training": {
+    "batch_size": 4,
+    "optimizer": "Adam",
+    "initial_lr": 0.0005,
+    "max_epochs": 100
+  },
+  "evaluation": {
+    "primary_metric": "PESQ-WB",
+    "secondary_metric": "SNR",
+    "validation_files": 164
+  }
+}

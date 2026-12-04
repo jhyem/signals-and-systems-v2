@@ -57,3 +57,7 @@ results/baseline/evaluation/*
 !checkpoints/MossFormerGAN_SE_16K/
 !checkpoints/MossFormerGAN_SE_16K/*.pt
 !checkpoints/MossFormerGAN_SE_16K/last_best_checkpoint
+
+# Bi-DecoNet submission checkpoint
+!experiments/bideconet/checkpoints/
+!experiments/bideconet/checkpoints/*.pt
