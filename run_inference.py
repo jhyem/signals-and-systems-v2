@@ -1,73 +1,57 @@
-import os
+
 from pathlib import Path
+import sys
 
-import soundfile as sf
-
-# ClearVoice가 상대 경로로 가중치를 찾도록 프로젝트 폴더로 이동
+# 프로젝트 최상위 폴더
 ROOT = Path(__file__).resolve().parent
-os.chdir(ROOT)
-os.environ["HF_HUB_OFFLINE"] = "1"
 
-from clearvoice import ClearVoice
+# TF-Locoformer 모델 폴더
+MODEL_DIR = ROOT / "experiments" / "tflocoformer_candidate_v1"
 
 INPUT_DIR = ROOT / "input"
 OUTPUT_DIR = ROOT / "output"
-WEIGHTS_DIR = ROOT / "checkpoints" / "MossFormerGAN_SE_16K"
+
+WEIGHTS = MODEL_DIR / "checkpoints" / "valid.loss.ave_5best.pth"
+CONFIG = MODEL_DIR / "config.yaml"
 
 
 def main():
-    # 제출 가중치가 실제로 포함되어 있는지 확인
-    pointer = WEIGHTS_DIR / "last_best_checkpoint"
-    if not pointer.is_file():
-        raise FileNotFoundError(f"가중치 설정 파일 없음: {pointer}")
+    # 필요한 모델 파일 확인
+    for path in [WEIGHTS, CONFIG]:
+        if not path.is_file():
+            raise FileNotFoundError(f"필요한 파일이 없습니다: {path}")
 
-    checkpoint_name = pointer.read_text().splitlines()[0].strip()
-    checkpoint = WEIGHTS_DIR / checkpoint_name
+    # 입력 및 출력 폴더 생성
+    INPUT_DIR.mkdir(parents=True, exist_ok=True)
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    if not checkpoint.is_file():
-        raise FileNotFoundError(f"모델 가중치 없음: {checkpoint}")
+    input_files = sorted(INPUT_DIR.glob("*.wav"))
 
-    INPUT_DIR.mkdir(exist_ok=True)
-    OUTPUT_DIR.mkdir(exist_ok=True)
-
-    files = sorted(INPUT_DIR.glob("*.wav"))
-
-    if not files:
+    if not input_files:
         raise RuntimeError("input 폴더에 WAV 파일이 없습니다.")
 
-    # 이전 실행의 출력 파일 제거
-    for old in OUTPUT_DIR.glob("*.wav"):
-        old.unlink()
+    # 이전 실행의 출력 WAV 제거
+    for old_file in OUTPUT_DIR.glob("*.wav"):
+        old_file.unlink()
 
-    print(f"입력 파일: {len(files)}개")
-    print(f"사용 가중치: {checkpoint}")
+    # TF-Locoformer 추론 코드 불러오기
+    sys.path.insert(0, str(MODEL_DIR))
+    from tflocoformer_inference import main as run_model
 
-    model = ClearVoice(
-        task="speech_enhancement",
-        model_names=["MossFormerGAN_SE_16K"]
-    )
+    sys.argv = [
+        sys.argv[0],
+        "--input_dir", str(INPUT_DIR),
+        "--output_dir", str(OUTPUT_DIR),
+        "--repo_dir", str(MODEL_DIR),
+        "--weights", str(WEIGHTS),
+        "--config", str(CONFIG),
+        "--gain", "1.48",
+    ]
 
-    for i, input_path in enumerate(files, 1):
-        input_info = sf.info(str(input_path))
+    print("=== TF-Locoformer 음성 잡음 제거 ===")
+    print(f"입력 파일: {len(input_files)}개")
 
-        if input_info.samplerate != 16000 or input_info.channels != 1:
-            raise ValueError(f"16kHz 모노 WAV가 아닙니다: {input_path.name}")
-
-        enhanced = model(input_path=str(input_path))
-        output_path = OUTPUT_DIR / input_path.name
-
-        model.write(enhanced, output_path=str(output_path))
-
-        output_info = sf.info(str(output_path))
-
-        assert output_info.samplerate == input_info.samplerate
-        assert output_info.channels == input_info.channels
-        assert output_info.frames == input_info.frames
-
-        print(f"[{i}/{len(files)}] 완료: {input_path.name}")
-
-    assert len(list(OUTPUT_DIR.glob("*.wav"))) == len(files)
-    print("모든 WAV 처리 및 입출력 검사 완료!")
+    run_model()
 
 
 if __name__ == "__main__":
