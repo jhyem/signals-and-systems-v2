@@ -1,0 +1,2 @@
+﻿model,steps,full_val_pesq_wb,full_val_snr_db,valid_pesq_count,total_val_count
+CMGAN_28push,3337,2.5362,16.4077,164,164
