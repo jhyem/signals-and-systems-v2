@@ -1,107 +1,67 @@
+# TF-Locoformer 60% + GRE-Net DNS 40% 앙상블 후보
 
-# TF-Locoformer 음성 잡음 제거 모델
+## 채점 환경 안내 — 인터넷 연결 필요
 
-## 1. 프로젝트 개요
+**이 후보는 첫 실행 시 GRE-Net의 원본 코드 및 사전학습 가중치를 GitHub에서 받아옵니다.**
+따라서 아래 두 방식 중 하나가 준비되어 있어야 정상 실행됩니다.
 
-신호및시스템 딥러닝 기반 음성 잡음 제거 챌린지의
-TF-Locoformer 제출 후보 모델입니다.
+- **인터넷 연결이 가능한 채점 환경:** `git` 실행 및 `https://github.com/wangchengzhong/GRE-Net.git` 접근을 허용해 주세요. 최초 실행 시 코드·가중치를 자동으로 받아 캐시에 저장하며, 이후에는 다운로드한 캐시를 재사용합니다.
+- **인터넷 연결이 불가능한 채점 환경:** 실행 전에 [GRE-Net 원본 저장소](https://github.com/wangchengzhong/GRE-Net)의 코드 및 DNS 사전학습 가중치를 `experiments/gre_net_original/`에 배치하거나, `SS_GRE_DIR` 환경 변수로 해당 경로를 지정해야 합니다. 원본 버전 `562a782a0bc655b5d58ab50c3f231589abb59494`를 사용했습니다.
 
-공개 사전학습 TF-Locoformer 모델을 사용하며,
-추가 파인튜닝 없이 음성 잡음 제거를 수행합니다.
+**주의:** README의 안내는 인터넷 사용 권한을 자동으로 부여하지 않습니다. 네트워크 접속과 필요한 라이브러리 설치가 허용되지 않는 환경에서는, 위 외부 파일을 미리 준비하지 않으면 실행이 실패합니다. 제출 전 채점 환경의 인터넷·외부 의존성 허용 여부를 확인해 주세요.
 
-- 모델: TF-Locoformer (DNS-Interspeech2020)
-- 입력: 16kHz, Mono, 3초 WAV
-- 출력: 16kHz, Mono, PCM16 WAV
-- 출력 진폭 보정: 1.48배
-- 머신러닝 기반 추가 학습: 없음
-- Hidden Test 점수: 미확인
+## 실험 결과 (Validation 164개, 16kHz, 3초)
 
-## 2. Validation 결과
-
-164개 음성 파일을 기준으로 평가했습니다.
-
-| 모델 | PESQ-WB | SNR (dB) |
+| 모델 | PESQ-WB (높을수록 좋음) | SNR (dB, 높을수록 좋음) |
 |---|---:|---:|
-| Noisy | 1.3947 | 9.6341 |
-| MossFormerGAN | 3.1351 | 18.9387 |
-| TF-Locoformer | 3.2972 | 20.1883 |
+| TF-Locoformer 단독 (gain=1.48) | 3.2972 | 20.1883 |
+| GRE-Net DNS 단독 | 3.1584 | 18.0683 |
+| **TF-Locoformer 60% + GRE-Net 40%** | **3.3705** | 19.7586 |
 
-TF-Locoformer가 현재 Validation 데이터에서는
-MossFormerGAN보다 높은 성능을 보였습니다.
+- Validation PESQ-WB: TF 단독 대비 +0.0733.
+- 혼합은 **각 모델의 16-bit PCM WAV 출력**에 적용했습니다.
+- SNR은 TF 단독보다 0.4297 dB 낮아졌습니다.
+- **Hidden Test 성능은 아직 측정하지 않았습니다.**
+- 재학습/파인튜닝 없이 공개된 사전학습 모델의 추론 결과만 결합했습니다.
+- 혼합 비율은 동일 Validation에서 선택한 값이므로 Hidden Test 성능을 보장하지 않습니다.
 
-실제 Hidden Test 성능은 별도 확인이 필요합니다.
+## 실행
 
-## 3. 설치 방법
+1. Python 및 의존성 설치: `pip install -r requirements.txt`
+2. `input/`에 16kHz, mono, 정확히 3초(48000 samples)의 WAV 파일 배치
+3. `python run_inference.py`
+4. `output/`에 입력과 동일한 이름의 PCM16 WAV 생성
 
-Python과 PyTorch가 필요합니다.
-GPU 사용을 권장합니다.
+TF-Locoformer 가중치와 구현은
+`experiments/tflocoformer_candidate_v1/`에서 로드합니다.
+GRE-Net은 첫 실행 때 공식 원본 GitHub 저장소로부터 **소스와 가중치**를
+사용자 홈 디렉터리의 캐시에 다운로드합니다. 동일 컴퓨터에서
+두 번째 실행부터는 캐시를 사용합니다.
 
-프로젝트 최상위 폴더에서 실행합니다.
+**주의: 첫 실행에 Git 및 인터넷 접근이 필요합니다.**
+채점 환경에 인터넷 접근이 없다면 반드시 실행 전에 원본 GRE-Net 코드를
+`experiments/gre_net_original/`에 설치하고 정상 작동을 확인해야 합니다.
+`SS_GRE_DIR` 환경 변수로 다른 GRE-Net 경로를 지정할 수도 있습니다.
 
-```bash
-pip install -r requirements.txt
-```
+## 출처 / 모델 사용 범위
 
-## 4. 실행 방법
+- TF-Locoformer 원본: https://github.com/merlresearch/tf-locoformer
+  - DNS-Interspeech2020 16kHz 사전학습 가중치와 모델 구조 사용
+- GRE-Net 원본: https://github.com/wangchengzhong/GRE-Net
+  - DNS-2020 체크포인트 `checkpoints/g_dns_best`, `checkpoints/config.json`
+  - 공식 추론 스크립트 `inference_denoising.py` 사용
+  - 실험 시 확인한 원본 버전:
+    `562a782a0bc655b5d58ab50c3f231589abb59494`
 
-프로젝트 최상위 폴더에 `input` 폴더를 만들고
-16kHz Mono, 3초 길이의 WAV 파일을 넣습니다.
+GRE-Net 원본 저장소에는 명시적인 LICENSE 파일이 확인되지 않아,
+이 후보 패치 ZIP에는 GRE-Net의 소스나 가중치를 **재배포하지 않습니다**.
+공개 GitHub 저장소에 원본 파일을 직접 추가하려면 별도 재배포 허용 여부를
+확인해야 합니다.
 
-```text
-signals-and-systems-v2/
-├── input/
-│   ├── test001.wav
-│   └── test002.wav
-├── output/
-├── run_inference.py
-├── requirements.txt
-└── experiments/
-    └── tflocoformer_candidate_v1/
-        ├── config.yaml
-        ├── tflocoformer_inference.py
-        ├── standalone/
-        └── checkpoints/
-            └── valid.loss.ave_5best.pth
-```
+## 기존 브랜치와의 관계
 
-다음 명령으로 추론합니다.
+이 패치는 `feature/tflocoformer-candidate` 브랜치의 세 **최상위** 파일
+(`run_inference.py`, `requirements.txt`, `README.md`)만 교체합니다.
+기존 TF-Locoformer 가중치, 구성 파일, 자체 실험 폴더는 유지됩니다.
 
-```bash
-python run_inference.py
-```
-
-처리가 완료되면 `output` 폴더에
-입력 파일과 동일한 이름으로 결과가 저장됩니다.
-
-## 5. 모델 구성
-
-- 최상위 `run_inference.py`:
-  제출용 일괄 추론 실행 파일
-- `experiments/tflocoformer_candidate_v1/`:
-  TF-Locoformer 모델 구현 및 설정
-- `checkpoints/valid.loss.ave_5best.pth`:
-  공개 사전학습 모델 가중치
-
-기존 MossFormerGAN 관련 파일은
-과거 비교 실험 자료로 남겨두었습니다.
-최상위 실행 파일은 TF-Locoformer를 실행합니다.
-
-## 6. 모델 출처 및 참고
-
-공식 TF-Locoformer:
-https://github.com/merlresearch/tf-locoformer
-
-Mitsubishi Electric Research Laboratories (MERL)의
-공개 모델 구현과 사전학습 가중치를 사용했습니다.
-
-원본 구현의 라이선스는 Apache-2.0입니다.
-모델을 직접 학습하거나 파인튜닝한 결과는 아닙니다.
-
-## 7. 제출 전 확인 사항
-
-- 입력 파일이 16kHz Mono, 48000샘플인지 확인
-- 모델 가중치가 포함되어 있는지 확인
-- requirements 설치 및 추론 실행 확인
-- 입력 파일 수와 출력 파일 수 일치 확인
-- Hidden Test 결과는 별도로 비교
-- 원본 모델 라이선스 고지 확인
+제출용으로 사용하기 전에 **새 후보를 실제 채점 실행 조건에서 재검증**해야 합니다.
